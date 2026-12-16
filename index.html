@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Recorridos de filmación 360 Mendoza</title>
+<meta name="claude:search" content="Visor de planificación de recorridos de filmación vial: un mapa con los tramos de la red agrupados en jornadas diarias por zona, base de pernocte y móvil. Permite cambiar los km y horas por jornada y recalcular el plan, ver el pronóstico por departamento y reprogramar jornadas por clima. Similar a un tablero de ruteo o despacho de flota.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&family=Sofia+Sans+Condensed:wght@700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#120d0b);--ink:light-dark(#111,#f3eeea);--mut:light-dark(#5d5d5d,#b3a9a3);--line:light-dark(#e4e1de,#33291f);--acc:#ff4a1c;--soft:light-dark(#fff3ef,#2a1710);--go:#1a9a5b;--warn:#e0a100;--no:#d6242a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Sofia Sans Condensed",sans-serif;font-weight:800;line-height:1.05;margin:0}
+h1{font-size:clamp(28px,4vw,46px)}h2{font-size:26px;margin:18px 0 8px}
+header{padding:18px 20px 12px;border-bottom:4px solid var(--acc)}
+header p{margin:6px 0 0;color:var(--mut);max-width:80ch}
+.kpis{display:flex;flex-wrap:wrap;gap:8px 28px;margin-top:12px}
+.kpi .big{font-size:34px}.kpi .big.acc{color:var(--acc)}.kpi span{display:block;font-size:13px;color:var(--mut)}
+main{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);height:calc(100vh - 10px);min-height:640px}
+#map{height:100%;background:light-dark(#f4f1ee,#1c1512)}
+aside{display:flex;flex-direction:column;border-left:1px solid var(--line);height:100%}
+nav{display:flex;overflow-x:auto;border-bottom:1px solid var(--line)}
+nav button{flex:none;border:0;background:none;color:var(--ink);font:600 15px "Instrument Sans";padding:12px 14px;min-height:44px;cursor:pointer;border-bottom:3px solid transparent}
+nav button[aria-selected=true]{border-color:var(--acc);color:var(--acc)}
+.pane{padding:12px 16px 40px;overflow:auto;flex:1}
+.pane[hidden]{display:none}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:6px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mut);font-size:13px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.sel td{background:var(--soft)}
+tbody tr{cursor:pointer}
+label{display:block;font-size:14px;color:var(--mut);margin:10px 0 2px}
+input,select{font:16px "Instrument Sans";padding:8px;min-height:44px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);width:100%}
+input[type=range]{padding:0;border:0}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+button.b{font:600 15px "Instrument Sans";min-height:44px;padding:8px 14px;border-radius:6px;border:0;background:var(--acc);color:#fff;cursor:pointer}
+button.b.o{background:none;color:var(--ink);border:1px solid var(--line)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;margin:8px 0}
+.legend i{display:inline-block;width:14px;height:4px;margin-right:5px;vertical-align:middle}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:-1px}
+.s-GO{background:var(--go)}.s-PREC{background:var(--warn)}.s-NO{background:var(--no)}.s-NA{background:var(--line)}
+.wx{border-collapse:separate;border-spacing:2px}.wx td,.wx th{border:0;padding:3px;text-align:center;font-size:12px}
+.wx td.c{width:26px;height:24px;border-radius:4px;cursor:pointer;color:#fff;font-weight:600}
+.note{font-size:13px;color:var(--mut)}
+.flag{color:var(--acc);font-weight:600}
+.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden}.bar>b{display:block;height:100%;background:var(--acc)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.card{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:10px 0}
+details summary{cursor:pointer;font-weight:600;min-height:32px}
+ul{padding-left:20px}li{margin:4px 0}
+#loading{position:absolute;inset:auto 0 0 0;padding:8px 16px;font-size:13px;color:var(--mut)}
+@media(max-width:600px){header{padding:12px 14px 10px}header p{display:none}.kpis{gap:4px 16px}.kpi .big{font-size:24px}.kpi span{font-size:12px}#movs button{padding:6px 10px;font-size:14px}table{font-size:13px}th,td{padding:5px 4px}.pane{padding:10px 12px 30px}h2{font-size:22px}.wx td.c{width:22px}}
+@media(max-width:900px){main{grid-template-columns:1fr;height:auto;min-height:0}#map{height:min(60vh,520px)}aside{border-left:0;height:auto}.pane{overflow:visible}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.leaflet-control-layers-toggle{background-image:none!important;width:auto!important;height:auto!important;padding:10px 12px;font:600 14px "Instrument Sans",sans-serif;color:#111;text-decoration:none}.leaflet-control-layers-toggle::after{content:"Mapa base"}.leaflet-control-layers{font:14px 'Instrument Sans',sans-serif}.leaflet-control-layers label{color:#111;margin:2px 0}.leaflet-control-layers input{width:auto;min-height:0;padding:0;margin:0 6px 0 0;display:inline}
+</style>
+</head>
+<body>
+<header>
+<h1 id="title">Recorridos de filmación: red vial provincial en jornadas</h1>
+<p id="sub">Cada tramo de la capa de Vialidad asignado a una zona, una base de pernocte, una jornada y un orden de recorrido. Cambiá los km y horas por jornada y el plan se recalcula; el pronóstico marca qué jornadas conviene adelantar o postergar.</p>
+<div class="row" id="movs" style="margin-top:12px"></div>
+<div class="kpis" id="kpis"></div>
+</header>
+<main>
+<div id="map" role="img" aria-label="Mapa de tramos y jornadas"></div>
+<aside>
+<nav role="tablist" id="tabs">
+<button role="tab" data-t="res" aria-selected="true">Resumen</button>
+<button role="tab" data-t="jor">Jornadas</button>
+<button role="tab" data-t="wx">Clima y reprogramación</button>
+<button role="tab" data-t="par">Parámetros</button>
+<button role="tab" data-t="sup">Supuestos</button>
+</nav>
+<section class="pane" id="p-res"></section>
+<section class="pane" id="p-jor" hidden>
+<div class="row"><div style="flex:1"><label for="fm">Móvil</label><select id="fm"><option value="">Todos</option></select></div>
+<div style="flex:1"><label for="fz">Zona</label><select id="fz"><option value="">Todas</option></select></div></div>
+<div id="jdet"></div>
+<div class="scroll"><table id="jt"><thead><tr><th>Jornada</th><th>Fecha plan</th><th class="n">Km film.</th><th class="n">Km total</th><th class="n">Horas</th></tr></thead><tbody></tbody></table></div>
+</section>
+<section class="pane" id="p-wx" hidden>
+<p class="note" id="wxmsg">Cargando pronóstico…</p>
+<div class="legend"><span><b class="dot s-GO"></b> Se filma</span><span><b class="dot s-PREC"></b> Precaución</span><span><b class="dot s-NO"></b> No se filma</span><span><b class="dot s-NA"></b> Sin dato</span></div>
+<div class="scroll"><table class="wx" id="wxt"></table></div>
+<p class="note">Tocá una celda para forzar el estado a mano (sirve si no hay conexión al pronóstico o si la guía de campo informa otra cosa).</p>
+<h2>Reprogramación sugerida</h2>
+<div class="row">
+<div style="flex:1"><label for="m1n">Próxima jornada pendiente, Móvil 1</label><select id="m1n"></select></div>
+<div style="flex:1"><label for="m2n">Próxima jornada pendiente, Móvil 2</label><select id="m2n"></select></div>
+</div>
+<div class="scroll"><table id="rp"><thead><tr><th>Fecha</th><th>Móvil</th><th>Jornada</th><th>Base</th><th>Estado</th></tr></thead><tbody></tbody></table></div>
+</section>
+<section class="pane" id="p-par" hidden>
+<div class="grid2">
+<div><label for="esc">Escenario de pernoctes</label><select id="esc"><option value="GC_SR_MAL">Móvil 1 en Godoy Cruz · Móvil 2 en San Rafael y Malargüe</option><option value="PERNOCTES">Con pernoctes satélite (15 bases)</option><option value="TDR">Bases del TDR (7 bases)</option></select></div>
+<div><label for="km">Km de filmación por jornada: <b id="kmv"></b></label><input type="range" id="km" min="60" max="200" step="5" value="130"></div>
+<div><label for="hj">Horas por jornada: <b id="hjv"></b></label><input type="range" id="hj" min="6" max="12" step="0.5" value="8"></div>
+<div><label for="vf">Velocidad filmando (km/h)</label><input type="number" id="vf" value="30" min="10" max="80"></div>
+<div><label for="vd">Velocidad de traslado (km/h)</label><input type="number" id="vd" value="60" min="20" max="110"></div>
+<div><label for="hf">Horas fijas por jornada (carga, pausas, memorias)</label><input type="number" id="hf" value="0.75" step="0.25" min="0" max="3"></div>
+<div><label for="dps">Jornadas por semana</label><select id="dps"><option>5</option><option selected>6</option><option>7</option></select></div>
+<div><label for="ini">Inicio de filmación</label><input type="date" id="ini"></div>
+</div>
+<h2>Reglas de clima</h2>
+<div class="grid2">
+<div><label for="r_pp">No filmar si prob. de lluvia ≥ (%)</label><input type="number" id="r_pp" value="60"></div>
+<div><label for="r_mm">No filmar si lluvia en horario ≥ (mm)</label><input type="number" id="r_mm" value="1" step="0.5"></div>
+<div><label for="r_gu">No filmar si ráfagas ≥ (km/h, zonda y polvo)</label><input type="number" id="r_gu" value="60"></div>
+<div><label for="r_pp2">Precaución si prob. ≥ (%)</label><input type="number" id="r_pp2" value="30"></div>
+<div><label for="r_gu2">Precaución si ráfagas ≥ (km/h)</label><input type="number" id="r_gu2" value="40"></div>
+<div><label for="r_dirt">Lluvia del día previo que cierra caminos de tierra (mm)</label><input type="number" id="r_dirt" value="5"></div>
+<div><label for="r_h0">Horario de filmación desde (h)</label><input type="number" id="r_h0" value="8"></div>
+<div><label for="r_h1">hasta (h)</label><input type="number" id="r_h1" value="19"></div>
+</div>
+<p class="note">Tormenta eléctrica o nieve en el horario: no se filma. Una jornada con más de 50 % de caminos de tierra (según OSM) no se filma con el Móvil 1 si llovió por encima del umbral el día previo; con el 4x4 queda en precaución.</p>
+</section>
+<section class="pane" id="p-sup" hidden>
+<h2>Cómo se arma el plan</h2>
+<ul>
+<li><b>Problema:</b> es un Rural Postman con capacidad (CARP): hay que pasar al menos una vez por cada tramo de Vialidad (los "requeridos"), usando cualquier calle de OSM para conectar, en jornadas que salen y vuelven a una base, con un tope de km filmados y de horas.</li>
+<li><b>Red:</b> calles de OpenStreetMap de Mendoza (vía Overture Maps, versión 2026-11-18), 332 mil nodos. Los extremos de cada tramo se enganchan al nodo OSM más cercano.</li>
+<li><b>Gira gigante:</b> por base, desde la base, se elige siempre el tramo pendiente más cercano por la red (Dijkstra) y se filma de punta a punta. Así el orden sigue la continuidad de los caminos y los traslados en vacío quedan explícitos.</li>
+<li><b>Jornadas:</b> la gira se corta en jornadas con el método de Ulusoy (programación dinámica): mínimo número de jornadas y, a igual número, menos horas. Cada jornada respeta los km y horas configurados e incluye ida y vuelta a la base.</li>
+<li><b>Horas de una jornada</b> = horas fijas + km filmados ÷ velocidad filmando + (traslados internos + ida y vuelta) ÷ velocidad de traslado.</li>
+<li><b>Bases:</b> el escenario por defecto tiene al Móvil 1 siempre en Godoy Cruz (Centro y Norte, Este, Valle de Uco) y al Móvil 2 en Godoy Cruz para Las Heras y en San Rafael y Malargüe para el Sur (cada tramo va a la base más cercana por la red; General Alvear queda en San Rafael).</li>
+<li><b>Clima:</b> Open-Meteo, horario por departamento (centroide de sus tramos), 16 días. Las reglas son editables en Parámetros.</li>
+</ul>
+<h2>Límites del prototipo</h2>
+<ul>
+<li>Es una heurística, no el óptimo. El orden por vecino más cercano deja algunos tramos sueltos al final de cada base; se puede mejorar con búsqueda local.</li>
+<li>Cada tramo se filma una sola vez y en un solo sentido. Las rutas con doble calzada o que requieran ambos sentidos no están marcadas.</li>
+<li>No hay sentidos de circulación ni giros prohibidos de OSM; en zona urbana el traslado real puede ser algo mayor.</li>
+<li>Velocidades únicas para toda la provincia; en ripio de montaña son menores.</li>
+<li>Los pernoctes satélite son una propuesta: falta validar alojamiento, combustible y señal en cada uno.</li>
+<li>Se excluyeron 89 tramos (1.010 km) que están duplicados en la capa, 71 de ellos en San Rafael.</li>
+</ul>
+</section>
+</aside>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(x,d=0)=>Number(x).toLocaleString('es-AR',{maximumFractionDigits:d,minimumFractionDigits:d});
+const ZC={'Centro y Norte':'#ff4a1c','Este':'#0f8f8a','Valle de Uco':'#7b4ee0','Las Heras':'#e0a100','Sur':'#2b6cd4'};
+const TDR={'Centro y Norte':2882,'Este':3802,'Valle de Uco':1570,'Las Heras':689,'Sur':7415};
+const PAL=['#ff4a1c','#0f8f8a','#7b4ee0','#e0a100','#2b6cd4','#c2185b','#5b8c00','#8d6e63'];
+let D,T={},map,layer,dhLayer,baseLayer,plan=[],sel=null,wx=null,manual={},colorMode='zona',mov='';
+
+function tabs(){for(const b of document.querySelectorAll('nav button'))b.onclick=()=>{for(const x of document.querySelectorAll('nav button'))x.setAttribute('aria-selected',x===b);for(const p of document.querySelectorAll('.pane'))p.hidden=p.id!=='p-'+b.dataset.t;try{localStorage.setItem('rv_tab',b.dataset.t)}catch(e){}};
+ let t=null;try{t=localStorage.getItem('rv_tab')}catch(e){}if(t)document.querySelector(`nav button[data-t=${t}]`)?.click();}
+
+function P(){return{esc:$('esc').value,km:+$('km').value,h:+$('hj').value,vf:+$('vf').value,vd:+$('vd').value,hf:+$('hf').value,dps:+$('dps').value,ini:$('ini').value}}
+
+function split(rows,p){const n=rows.length,V=new Array(n+1).fill(Infinity),Pr=new Array(n+1).fill(0);V[0]=0;
+ for(let i=0;i<n;i++){if(V[i]===Infinity)continue;let film=0,inner=0;
+  for(let j=i;j<n;j++){film+=rows[j][3]/1000;if(j>i)inner+=rows[j][4]/1000;
+   const h=p.hf+film/p.vf+(rows[i][5]/1000+inner+rows[j][6]/1000)/p.vd;
+   if(!((film<=p.km&&h<=p.h)||j===i))break;const c=V[i]+1000+h;if(c<V[j+1]){V[j+1]=c;Pr[j+1]=i}}}
+ const cuts=[];let j=n;while(j>0){cuts.push([Pr[j],j]);j=Pr[j]}return cuts.reverse()}
+
+function workdays(start,n,dps){const out=[];const d=new Date(start+'T12:00:00');while(out.length<n){const w=d.getDay();const ok=dps===7||(dps===6?w!==0:w!==0&&w!==6);if(ok)out.push(d.toISOString().slice(0,10));d.setDate(d.getDate()+1)}return out}
+
+function build(){const p=P(),E=D.escenarios[p.esc],B={};E.bases.forEach(b=>B[b.id]=b);
+ const by={};for(const r of E.seq)(by[r[1]]??=[]).push(r);
+ plan=[];
+ for(const b of E.bases){const rows=by[b.id]||[];split(rows,p).forEach(([i,j],q)=>{const rs=rows.slice(i,j);let film=0,inner=0,dk={};
+   rs.forEach((r,k)=>{film+=r[3]/1000;if(k)inner+=r[4]/1000;const t=T[r[0]];dk[t.d]=(dk[t.d]||0)+r[3]});
+   const com=(rs[0][5]+rs[rs.length-1][6])/1000,h=p.hf+film/p.vf+(inner+com)/p.vd;
+   const dep=+Object.entries(dk).sort((a,b)=>b[1]-a[1])[0][0];
+   const unp=rs.reduce((s,r)=>s+(T[r[0]].u>=0?T[r[0]].u*r[3]:0),0)/rs.reduce((s,r)=>s+(T[r[0]].u>=0?r[3]:0),0.0001);
+   plan.push({id:`${b.id}-${String(q+1).padStart(3,'0')}`,base:b,movil:b.movil,zona:b.zona,rows:rs,film,inner,com,h,dep,unp,ex:h>p.h+1e-6})})}
+ for(const m of new Set(plan.map(x=>x.movil))){const js=plan.filter(x=>x.movil===m).sort((a,b)=>a.base.orden-b.base.orden);const f=workdays(p.ini,js.length,p.dps);js.forEach((x,i)=>{x.fecha=f[i];x.seqi=i})}
+ plan.sort((a,b)=>a.movil.localeCompare(b.movil)||a.seqi-b.seqi);
+ const tdx={};plan.forEach(j=>j.rows.forEach(r=>tdx[r[0]]=j));D._tj=tdx;
+ render()}
+
+function weekOf(f){return Math.floor((new Date(f+'T12:00:00')-new Date('2027-01-04T12:00:00'))/6048e5)+1}
+
+function render(){const p=P();$('kmv').textContent=p.km;$('hjv').textContent=p.h;
+ const pv=plan.filter(j=>!mov||j.movil===mov);
+ $('movs').innerHTML=[['','Ambos móviles'],...[...new Set(plan.map(j=>j.movil))].map(m=>[m,m])].map(([k,l])=>`<button class="b ${mov===k?'':'o'}" data-mv="${esc(k)}">${esc(l)}</button>`).join('');
+ for(const b of document.querySelectorAll('[data-mv]'))b.onclick=()=>{mov=b.dataset.mv;$('fm').value=mov;sel=null;render();fitMov()};
+ const film=pv.reduce((s,j)=>s+j.film,0),dh=pv.reduce((s,j)=>s+j.inner+j.com,0);
+ const fin={};pv.forEach(j=>{if(!fin[j.movil]||j.fecha>fin[j.movil])fin[j.movil]=j.fecha});
+ const last=Object.values(fin).sort().pop(),wk=weekOf(last);
+ const quien=mov?mov.replace(' (4x4)',''):'el campo';$('title').textContent=wk<=13?`${mov?quien+' termina':'El campo cierra'} en la semana ${wk}: llega al Informe Parcial`:`Con ${p.km} km y ${p.h} h por jornada, ${quien} termina en la semana ${wk}, no en la 13`;
+ $('kpis').innerHTML=[[fmt(pv.length),mov?'jornadas de '+esc(mov):'jornadas (2 móviles)'],[fmt(film/pv.length,0),'km filmados por jornada, promedio',1],[fmt(film),'km a filmar'],[fmt(dh),'km de traslado (vacío + ida y vuelta)'],[fmt(pv.filter(j=>j.ex).length),'jornadas que no entran en el horario']].map(([v,l,a])=>`<div class="kpi"><div class="big${a?' acc':''}">${v}</div><span>${l}</span></div>`).join('');
+ // resumen por zona
+ const Z={};pv.forEach(j=>{const z=Z[j.zona]??={m:j.movil,n:0,film:0,dh:0,h:0,ex:0,bases:new Set,ini:j.fecha,fin:j.fecha};z.n++;z.film+=j.film;z.dh+=j.inner+j.com;z.h+=j.h;z.ex+=j.ex;z.bases.add(j.base.nombre);if(j.fecha<z.ini)z.ini=j.fecha;if(j.fecha>z.fin)z.fin=j.fecha});
+ const mx=Math.max(...Object.values(Z).map(z=>z.n));
+ $('p-res').innerHTML=`<h2>Jornadas por zona</h2><div class="scroll"><table><thead><tr><th>Zona</th><th class="n">Km capa</th><th class="n">Km TDR</th><th class="n">Jornadas</th><th class="n">Km/jornada</th><th>Semanas</th></tr></thead><tbody>${Object.entries(Z).map(([k,z])=>`<tr data-z="${esc(k)}"><td><i class="dot" style="background:${ZC[k]}"></i> ${esc(k)}<br><span class="note">${esc(z.m)} · ${esc([...z.bases].join(', '))}</span></td><td class="n">${fmt(z.film)}</td><td class="n">${fmt(TDR[k])}</td><td class="n">${z.n}<div class="bar"><b style="width:${z.n/mx*100}%;background:${ZC[k]}"></b></div></td><td class="n">${fmt(z.film/z.n)}</td><td>${weekOf(z.ini)} a ${weekOf(z.fin)}</td></tr>`).join('')}</tbody></table></div>
+ <p class="note">Fin de filmación: ${Object.entries(fin).map(([m,f])=>`${esc(m)} ${f.split('-').reverse().join('/')} (semana ${weekOf(f)})`).join(' · ')}. Sin jornadas perdidas: el Gantt suma un 10 % por clima y fallas.</p>
+ <h2>Qué muestra el mapa</h2><div class="row">${[['zona','Zonas'],['jornada','Jornadas'],['osm','Presencia en OSM'],['tierra','Tierra o ripio (OSM)']].map(([k,l])=>`<button class="b ${colorMode===k?'':'o'}" data-cm="${k}">${l}</button>`).join('')}</div><div class="legend" id="leg"></div>
+ <h2>Avisos de la capa</h2><ul>
+ <li><b>1.010 km duplicados</b> (89 tramos, 71 en San Rafael) quedan fuera del plan; están en la capa "tramos_duplicados_excluidos" del GeoPackage.</li>
+ <li><b>${fmt(D._lowcov)} km</b> de tramos tienen menos de la mitad de su largo sobre una calle de OSM: puede ser un camino que no existe, que no está en OSM o una geometría corrida. Conviene revisarlos antes de mandar el móvil.</li>
+ <li>La capa suma ${fmt(film)} km sin duplicados; el TDR habla de 16.358 km.</li></ul>`;
+ for(const b of document.querySelectorAll('[data-cm]'))b.onclick=()=>{colorMode=b.dataset.cm;render()};
+ for(const tr of document.querySelectorAll('#p-res tr[data-z]'))tr.onclick=()=>{$('fz').value=tr.dataset.z;document.querySelector('nav button[data-t=jor]').click();list()};
+ draw();opts();list();reprog()}
+
+function colorOf(t){const j=D._tj[t.i];if(t.dup)return'#888';
+ if(colorMode==='zona')return j?ZC[j.zona]:'#888';
+ if(colorMode==='jornada')return j?PAL[j.seqi%PAL.length]:'#888';
+ if(colorMode==='osm')return t.c>=.8?'#1a9a5b':t.c>=.5?'#e0a100':'#d6242a';
+ return t.u<0?'#999':t.u>.5?'#8d5a2b':'#555'}
+
+function legend(){const L={zona:Object.entries(ZC),jornada:[['Colores alternos por jornada consecutiva','#ff4a1c']],osm:[['80 % o más sobre OSM','#1a9a5b'],['50 a 80 %','#e0a100'],['Menos de 50 %','#d6242a']],tierra:[['Mayoría tierra o ripio','#8d5a2b'],['Mayoría pavimento','#555'],['Sin dato de superficie','#999']]}[colorMode];
+ $('leg').innerHTML=L.map(([l,c])=>`<span><i style="background:${c}"></i>${esc(l)}</span>`).join('')+'<span><i style="background:#888"></i>Duplicado, excluido</span>'}
+
+function draw(){if(!window.L){$('map').textContent='No se pudo cargar la librería del mapa.';return}
+ layer.clearLayers();baseLayer.clearLayers();
+ for(const t of Object.values(T).sort((a,b)=>b.dup-a.dup)){if(mov&&(!D._tj[t.i]||D._tj[t.i].movil!==mov))continue;const pl=L.polyline(t.g,{color:colorOf(t),weight:sel&&D._tj[t.i]===sel?5:2,opacity:sel&&D._tj[t.i]!==sel?.35:.95,renderer:R});pl.on('click',()=>{const j=D._tj[t.i];if(j)pick(j)});pl.bindTooltip(()=>`${esc(t.n||'Sin nombre')} · ${esc(D.deptos[t.d].n)}<br>${D._tj[t.i]?esc(D._tj[t.i].id):'Excluido (duplicado)'} · presencia OSM ${Math.round(t.c*100)} %`,{sticky:true});layer.addLayer(pl)}
+ for(const b of D.escenarios[P().esc].bases.filter(b=>!mov||b.movil===mov))L.circleMarker([b.lat,b.lon],{radius:7,color:'#111',weight:2,fillColor:'#fff',fillOpacity:1}).bindTooltip(esc(b.nombre)+' · '+esc(b.movil)).addTo(baseLayer);
+ legend();drawSel()}
+
+function drawSel(){dhLayer.clearLayers();if(!sel)return;const E=D.escenarios[P().esc];
+ sel.rows.forEach((r,k)=>{if(k&&E.dh[r[0]])L.polyline(E.dh[r[0]].map(([x,y])=>[y,x]),{color:'#111',weight:2,dashArray:'6 6',renderer:R}).addTo(dhLayer)});
+ const t0=T[sel.rows[0][0]],g0=sel.rows[0][2]>0?t0.g[0]:t0.g[t0.g.length-1];L.circleMarker(g0,{radius:6,color:'#fff',fillColor:'#1a9a5b',fillOpacity:1,weight:2}).bindTooltip('Inicio').addTo(dhLayer)}
+
+function fitMov(){if(!map)return;const g=plan.filter(j=>!mov||j.movil===mov).flatMap(j=>j.rows.map(r=>T[r[0]].g[0]));if(g.length)map.fitBounds(L.latLngBounds(g),{padding:[10,10]})}
+function pick(j){sel=j;draw();const b=L.latLngBounds(j.rows.flatMap(r=>T[r[0]].g));map.fitBounds(b,{padding:[30,30]});
+ $('jdet').innerHTML=`<div class="card"><h2 style="margin-top:0">${esc(j.id)} · ${esc(j.zona)}</h2><p class="note">${esc(j.movil)} · base ${esc(j.base.nombre)} · fecha plan ${j.fecha.split('-').reverse().join('/')} (semana ${weekOf(j.fecha)})</p>
+ <p>${fmt(j.film,1)} km filmados · ${fmt(j.inner,1)} km de traslado entre tramos · ${fmt(j.com,1)} km de ida y vuelta · <b>${fmt(j.h,1)} h</b>${j.ex?' <span class="flag">· no entra en la jornada, conviene pernoctar más cerca</span>':''}</p>
+ <p class="note">Tierra o ripio según OSM: ${fmt(j.unp*100)} % · línea punteada: traslados en vacío entre tramos · punto verde: inicio.</p>
+ <details><summary>Orden de los ${j.rows.length} tramos</summary><ol>${j.rows.map(r=>`<li>${esc(T[r[0]].n||'Sin nombre')} (${fmt(r[3]/1000,1)} km)</li>`).join('')}</ol></details></div>`;
+ document.querySelector('nav button[data-t=jor]').click();list()}
+
+function opts(){for(const [id,vals] of [['fm',[...new Set(plan.map(j=>j.movil))]],['fz',[...new Set(plan.filter(j=>!mov||j.movil===mov).map(j=>j.zona))]]]){const s=$(id),v=s.value;s.innerHTML=s.options[0].outerHTML+vals.map(x=>`<option>${esc(x)}</option>`).join('');s.value=vals.includes(v)?v:''}
+ for(const [id,m] of [['m1n','Móvil 1'],['m2n','Móvil 2 (4x4)']]){const s=$(id),v=s.value;s.innerHTML=plan.filter(j=>j.movil===m).map(j=>`<option value="${j.seqi}">${esc(j.id)} · ${esc(j.zona)}</option>`).join('');if(v&&s.querySelector(`option[value="${v}"]`))s.value=v}}
+
+function list(){const m=$('fm').value,z=$('fz').value;const js=plan.filter(j=>(!m||j.movil===m)&&(!z||j.zona===z));
+ const tb=$('jt').tBodies[0];tb.innerHTML=js.map((j,i)=>`<tr data-i="${plan.indexOf(j)}" class="${j===sel?'sel':''}"><td>${esc(j.id)}<br><span class="note">${esc(j.zona)}</span></td><td>${j.fecha.split('-').reverse().join('/')}</td><td class="n">${fmt(j.film)}</td><td class="n">${fmt(j.film+j.inner+j.com)}</td><td class="n${j.ex?' flag':''}">${fmt(j.h,1)}</td></tr>`).join('');
+ if(!js.length)tb.innerHTML='<tr><td colspan="5" class="note">No hay jornadas con esos filtros.</td></tr>';for(const tr of tb.rows)if(tr.dataset.i)tr.onclick=()=>pick(plan[+tr.dataset.i])}
+
+// --- clima
+async function loadWx(){const dep=D.deptos;const u=`https://api.open-meteo.com/v1/forecast?latitude=${dep.map(d=>d.lat).join(',')}&longitude=${dep.map(d=>d.lon).join(',')}&hourly=precipitation,precipitation_probability,wind_gusts_10m,weather_code,snowfall&timezone=America%2FArgentina%2FMendoza&forecast_days=16`;
+ try{const r=await fetch(u);if(!r.ok)throw 0;let j=await r.json();if(!Array.isArray(j))j=[j];wx=j;$('wxmsg').textContent='Pronóstico Open-Meteo, horario, por departamento. Actualizado '+new Date().toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})+'; se vuelve a consultar cada hora.'}
+ catch(e){wx=null;$('wxmsg').innerHTML='<span class="flag">No se pudo leer el pronóstico en esta vista.</span> Puede ser falta de conexión o que esta vista bloquee servicios externos (pasa en claude.ai; en GitHub Pages funciona). Se reintenta cada hora. Mientras tanto podés marcar el estado a mano en la grilla.'}
+ reprog()}
+
+function days(){const out=[];const d=new Date();for(let i=0;i<16;i++){out.push(new Date(d.getFullYear(),d.getMonth(),d.getDate()+i));}return out.map(x=>`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`)}
+
+function stat(di,day){const k=di+'|'+day;if(manual[k])return{s:manual[k],why:'Marcado a mano'};if(!wx||!wx[di])return{s:'NA',why:'Sin pronóstico'};
+ const h=wx[di].hourly,h0=+$('r_h0').value,h1=+$('r_h1').value;let pp=0,mm=0,gu=0,sn=0,ts=false,prev=0;
+ h.time.forEach((t,i)=>{const dd=t.slice(0,10),hh=+t.slice(11,13);if(dd===day&&hh>=h0&&hh<=h1){pp=Math.max(pp,h.precipitation_probability[i]??0);mm+=h.precipitation[i]??0;gu=Math.max(gu,h.wind_gusts_10m[i]??0);sn+=h.snowfall[i]??0;if((h.weather_code[i]??0)>=95)ts=true}
+  const pd=new Date(day+'T12:00:00');pd.setDate(pd.getDate()-1);if(dd===pd.toISOString().slice(0,10))prev+=h.precipitation[i]??0});
+ const why=`prob. ${pp} % · ${mm.toFixed(1)} mm · ráfagas ${Math.round(gu)} km/h`;
+ if(ts||sn>0||pp>=+$('r_pp').value||mm>=+$('r_mm').value||gu>=+$('r_gu').value)return{s:'NO',why:(ts?'tormenta · ':'')+(sn>0?'nieve · ':'')+why,prev};
+ if(pp>=+$('r_pp2').value||gu>=+$('r_gu2').value||mm>=.2)return{s:'PREC',why,prev};return{s:'GO',why,prev}}
+
+function jstat(j,day){const r=stat(j.dep,day);if(r.s!=='NO'&&r.prev>=+$('r_dirt').value&&j.unp>.5){if(j.movil==='Móvil 1')return{s:'NO',why:'caminos de tierra mojados (lluvia día previo)'};return{s:'PREC',why:'caminos de tierra mojados, solo 4x4'}}return r}
+
+function reprog(){if(!plan.length)return;const ds=days(),p=P();
+ const deps=D.deptos.map((d,i)=>i);
+ $('wxt').innerHTML=`<tr><th></th>${ds.map(d=>`<th>${d.slice(8)}/${d.slice(5,7)}</th>`).join('')}</tr>`+deps.map(i=>`<tr><th style="text-align:left">${esc(D.deptos[i].n)}</th>${ds.map(d=>{const s=stat(i,d);return`<td class="c s-${s.s}" data-k="${i}|${d}" title="${esc(s.why)}"></td>`}).join('')}</tr>`).join('');
+ for(const c of $('wxt').querySelectorAll('td.c'))c.onclick=()=>{const cyc={NA:'GO',GO:'PREC',PREC:'NO',NO:undefined};const cur=manual[c.dataset.k]||'NA';const nx=cyc[cur];if(nx)manual[c.dataset.k]=nx;else delete manual[c.dataset.k];reprog()};
+ const rows=[];
+ for(const [m,sid] of [['Móvil 1','m1n'],['Móvil 2 (4x4)','m2n']]){const start=+($(sid).value||0);const q=plan.filter(j=>j.movil===m&&j.seqi>=start);let lastBase=q[0]?.base.id;
+  for(const d of ds){const w=new Date(d+'T12:00:00').getDay();if(p.dps===6&&w===0||p.dps===5&&(w===0||w===6))continue;if(!q.length)break;
+   const look=q.slice(0,12).map(j=>({j,st:jstat(j,d)}));
+   let c=look.find(x=>x.st.s==='GO')||look.find(x=>x.st.s==='NA')||look.find(x=>x.st.s==='PREC');
+   if(!c){rows.push({d,m,j:null,why:look[0]?.st.why||''});continue}
+   q.splice(q.indexOf(c.j),1);const moved=c.j!==look[0].j,cb=c.j.base.id!==lastBase;lastBase=c.j.base.id;
+   rows.push({d,m,j:c.j,st:c.st,moved,cb,skip:moved?look[0]:null})}}
+ rows.sort((a,b)=>a.d.localeCompare(b.d)||a.m.localeCompare(b.m));
+ $('rp').tBodies[0].innerHTML=rows.map(r=>r.j?`<tr data-id="${esc(r.j.id)}"><td>${r.d.slice(8)}/${r.d.slice(5,7)}</td><td>${esc(r.m.replace(' (4x4)',''))}</td><td>${esc(r.j.id)}${r.moved?`<br><span class="flag">adelantada; ${esc(r.skip.j.id)} queda para después (${esc(r.skip.st.why)})</span>`:''}</td><td>${esc(r.j.base.nombre)}${r.cb?'<br><span class="note">cambio de base</span>':''}</td><td><i class="dot s-${r.st.s}"></i> <span class="note">${esc(r.st.why)}</span></td></tr>`:`<tr><td>${r.d.slice(8)}/${r.d.slice(5,7)}</td><td>${esc(r.m.replace(' (4x4)',''))}</td><td colspan="3" class="flag">Sin jornada filmable en las próximas 12: día de mantenimiento o descarga (${esc(r.why)})</td></tr>`).join('');
+ for(const tr of $('rp').tBodies[0].rows)tr.onclick=()=>{const j=plan.find(x=>x.id===tr.dataset.id);if(j)pick(j)}}
+
+async function start(){
+ let data=window.VIEWER_DATA;
+ if(!data){const r=await fetch('viewer_data.json');const rd=r.body.getReader();const ch=[];let n=0;for(;;){const{done,value}=await rd.read();if(done)break;ch.push(value);n+=value.length;$('kpis').textContent=`Cargando red vial… ${(n/1e6).toFixed(1)} MB`}data=JSON.parse(new TextDecoder().decode(await new Blob(ch).arrayBuffer()))}
+ D=data;let low=0;
+ for(const r of D.tramos){const t={i:r[0],d:r[1],n:r[2],cat:r[3],c:r[4],u:r[5],dup:r[6],g:r[7].map(([x,y])=>[y,x])};T[t.i]=t}
+ for(const r of D.escenarios.PERNOCTES.seq)if(T[r[0]].c<.5)low+=r[3]/1000;D._lowcov=low;
+ $('ini').value=D.inicio;
+ if(window.L){map=L.map('map',{preferCanvas:true}).setView([-34.3,-68.6],7);window.R=L.canvas({tolerance:6});
+  const bl={'OSM estándar':L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}),
+   'Satelital (Esri)':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imágenes © Esri, Maxar, Earthstar Geographics'}),
+   'Satelital con nombres':L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imágenes © Esri'}),L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19})]),
+   'Topográfico (OpenTopoMap)':L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenStreetMap, SRTM · estilo © OpenTopoMap (CC-BY-SA)'}),
+   'Claro (CARTO)':L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'© OpenStreetMap © CARTO'})};
+  let bk='OSM estándar';try{bk=localStorage.getItem('rv_base')||bk}catch(e){}(bl[bk]||bl['OSM estándar']).addTo(map);
+  L.control.layers(bl,null,{position:'topright',collapsed:true}).addTo(map);map.on('baselayerchange',e=>{try{localStorage.setItem('rv_base',e.name)}catch(x){}});
+  map.fitBounds(L.latLngBounds(Object.values(T).flatMap(t=>[t.g[0]])),{padding:[10,10]});layer=L.layerGroup().addTo(map);dhLayer=L.layerGroup().addTo(map);baseLayer=L.layerGroup().addTo(map)}
+ for(const id of ['esc','km','hj','vf','vd','hf','dps','ini'])$(id).addEventListener(id==='km'||id==='hj'?'change':'change',()=>{sel=null;build()});
+ for(const id of ['km','hj'])$(id).addEventListener('input',()=>{$('kmv').textContent=$('km').value;$('hjv').textContent=$('hj').value});
+ for(const id of ['r_pp','r_mm','r_gu','r_pp2','r_gu2','r_dirt','r_h0','r_h1','m1n','m2n'])$(id).addEventListener('change',reprog);
+ $('fz').addEventListener('change',list);$('fm').addEventListener('change',()=>{mov=$('fm').value;sel=null;render();fitMov()});
+ tabs();build();loadWx();setInterval(loadWx,36e5)}
+start().catch(e=>{$('kpis').textContent='Error al cargar los datos: '+e.message});
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
